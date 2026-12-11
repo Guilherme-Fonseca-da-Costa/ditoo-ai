@@ -20,6 +20,7 @@ from typing import Literal
 from tools.uploads import nome_upload, salvar_upload, progresso_indexacao
 from database.db import Conversation, Folder, FolderAccess, Message, SessionLocal, User, UserMemory, InitialSetupState, engine
 from tools.initial_setup import InitialSetup, setup_router
+from tools.account_settings import account_router, preferences
 from tools.normal_mode import (build_messages, source_limit, select_sources,
                                needs_table, complete_context, document_text, review_messages, policy_calculation, scope_notice)
 from tools.code_executor import executar_analise_tabular, deve_analisar_tabela, formatar_resultado, JUIZ_MODEL
@@ -1177,6 +1178,8 @@ def logout(response: Response):
     return {"message": "Logout realizado"}
 
 
+app.include_router(account_router(SessionLocal, current_user, pwd_context, 2 if MODO_8GB else 6))
+
 @app.get("/me")
 async def me(user: str = Depends(current_user)):
     db = SessionLocal()
@@ -1313,7 +1316,7 @@ async def preparar_resposta(request_data: Ask, user):
         db.commit()
         db.refresh(conversation)
 
-    MAX_HISTORY = 2 if MODO_8GB else 6
+    MAX_HISTORY = preferences(db, db_user, 2 if MODO_8GB else 6)["maxHistoryMessages"]
     history = db.query(Message).filter_by(conversation_id=conversation.id).order_by(Message.created_at.desc()).limit(MAX_HISTORY).all()
     memory = history[:MAX_HISTORY]
     memory.reverse()
@@ -1551,6 +1554,7 @@ async def preparar_resposta(request_data: Ask, user):
     {fatos}
     """
 
+    memoria_permanente += "\nNome de exibição do usuário (dado de perfil): " + json.dumps(db_user.username, ensure_ascii=False)
     lista_determinada = formatar_resultado_tabular_deterministico(dado_tabular_bruto, request_data.texto)
 
     instrucao_tabular_extra = ""
