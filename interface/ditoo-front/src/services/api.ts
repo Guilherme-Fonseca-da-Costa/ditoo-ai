@@ -2,6 +2,29 @@ import { uploadWithProgress } from "../utils/uploadTransport";
 import { loadSetupStatus, createInitialAdmin } from "../utils/setupTransport";
 
 export const api = {
+  async updateProfile(username: string) {
+    const res = await fetch("/profile", {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Erro ao salvar o nome.");
+    window.dispatchEvent(new CustomEvent("ditoo-user-updated", { detail: data }));
+    return data;
+  },
+
+  async changePassword(current_password: string, new_password: string) {
+    const res = await fetch("/changePassword", {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_password, new_password }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Erro ao alterar a senha.");
+    return data;
+  },
+
   getSetupStatus: loadSetupStatus,
   createInitialAdmin,
   login: async (email: string, pass: string) => {
