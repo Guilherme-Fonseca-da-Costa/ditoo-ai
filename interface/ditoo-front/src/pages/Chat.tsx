@@ -582,6 +582,14 @@ function removeAlert(id: number) {
   const [username, setUsername] = useState<string | null>(null);
 
   useEffect(() => {
+    const update = (event: Event) => {
+      setUsername((event as CustomEvent<{ username: string }>).detail.username);
+    };
+    window.addEventListener("ditoo-user-updated", update);
+    return () => window.removeEventListener("ditoo-user-updated", update);
+  }, []);
+
+  useEffect(() => {
   api.getMe().then((me) => {
     if (!me) {
       navigate("/login");
