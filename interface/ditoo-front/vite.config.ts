@@ -10,7 +10,7 @@ export default defineConfig({
     },
     proxy: {
       "^/setup/(status|admin)$": { target: "http://localhost:8000", changeOrigin: true },
-      "^/(ask|loginUser|register|logout|me|getUsers|upload|changeModel|getHistory|fetchMessages|getConfig|updateConfig|getUserMemories|deleteMemory|getFolders|createFolder|deleteFolder|grantFolderAccess|revokeFolderAccess|getFolderAccess|insertUserMemory|removeUserMemory|reindexAll)(/.*)?$":
+      "^/(ask|loginUser|register|logout|me|profile|changePassword|getUsers|upload|changeModel|getHistory|fetchMessages|getConfig|updateConfig|getUserMemories|deleteMemory|getFolders|createFolder|deleteFolder|grantFolderAccess|revokeFolderAccess|getFolderAccess|insertUserMemory|removeUserMemory|reindexAll)(/.*)?$":
         {
           target: "http://localhost:8000",
           changeOrigin: true,
