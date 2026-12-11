@@ -270,15 +270,51 @@ function Toggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
 
 function UserSettings() {
   const { theme, accent, toggleTheme, setAccent } = useTheme();
-  const [displayName, setDisplayName] = useState("John Doe");
+  const { user, loading } = useCurrentUser();
+  const [displayName, setDisplayName] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSaved, setPasswordSaved] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [editingName, setEditingName] = useState(false);
+  useEffect(() => { if (!editingName) setDisplayName(user?.username ?? ""); }, [user?.username, editingName]);
   const [sounds, setSounds] = useState(true);
   const [savedBadge, setSavedBadge] = useState(false);
 
-  function saveName() {
-    setEditingName(false);
-    setSavedBadge(true);
-    setTimeout(() => setSavedBadge(false), 2000);
+  async function saveName() {
+    if (savingName || loading) return;
+    setProfileError("");
+    if (!displayName.trim()) { setProfileError("Informe um nome de exibição."); return; }
+    setSavingName(true);
+    try {
+      const updated = await api.updateProfile(displayName.trim());
+      setDisplayName(updated.username);
+      setEditingName(false);
+      setSavedBadge(true);
+      setTimeout(() => setSavedBadge(false), 2000);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : "Erro ao salvar o nome.");
+    } finally { setSavingName(false); }
+  }
+
+  async function savePassword() {
+    if (savingPassword) return;
+    setPasswordError("");
+    setPasswordSaved(false);
+    if (newPassword.length < 8) { setPasswordError("Use pelo menos 8 caracteres."); return; }
+    if (newPassword !== confirmPassword) { setPasswordError("As senhas não coincidem."); return; }
+    setSavingPassword(true);
+    try {
+      await api.changePassword(currentPassword, newPassword);
+      setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+      setPasswordSaved(true);
+    } catch (error) {
+      setPasswordError(error instanceof Error ? error.message : "Erro ao alterar a senha.");
+    } finally { setSavingPassword(false); }
   }
 
   return (
@@ -299,24 +335,27 @@ function UserSettings() {
                 className="cfg-input"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && saveName()}
+                onBlur={() => void saveName()}
+                disabled={savingName}
+                maxLength={100}
+                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                 autoFocus
               />
-              <button className="cfg-btn-primary" onClick={saveName}>
-                Salvar
-              </button>
               <button
                 className="cfg-btn-ghost"
-                onClick={() => setEditingName(false)}
+                onMouseDown={(e) => e.preventDefault()}
+                disabled={savingName}
+                onClick={() => { setDisplayName(user?.username ?? ""); setEditingName(false); setProfileError(""); }}
               >
                 Cancelar
               </button>
             </div>
           ) : (
             <div className="cfg-input-row">
-              <span className="cfg-value-text">{displayName}</span>
+              <span className="cfg-value-text">{loading ? "Carregando..." : displayName}</span>
               <button
                 className="cfg-btn-ghost"
+                disabled={loading || savingName}
                 onClick={() => setEditingName(true)}
               >
                 <Icons.Edit /> Editar
@@ -331,6 +370,7 @@ function UserSettings() {
         </SettingRow>
       </div>
 
+      {profileError && <p className="cfg-warning" role="alert">{profileError}</p>}
       {/* ── Aparência ── */}
       <SectionHeader
         title="Aparência"
@@ -393,16 +433,23 @@ function UserSettings() {
       {/* ── Segurança ── */}
       <SectionHeader title="Segurança" desc="Altere sua senha de acesso." />
       <div className="cfg-card">
+        <SettingRow label="Senha atual">
+          <input type="password" autoComplete="current-password" className="cfg-input"
+            value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} disabled={savingPassword} />
+        </SettingRow>
+        <div className="cfg-divider" />
         <SettingRow label="Nova senha" hint="Mínimo 8 caracteres">
-          <input type="password" className="cfg-input" placeholder="••••••••" />
+          <input type="password" autoComplete="new-password" className="cfg-input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} disabled={savingPassword} />
         </SettingRow>
         <div className="cfg-divider" />
         <SettingRow label="Confirmar nova senha">
-          <input type="password" className="cfg-input" placeholder="••••••••" />
+          <input type="password" autoComplete="new-password" className="cfg-input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} disabled={savingPassword} />
         </SettingRow>
+        {passwordError && <p className="cfg-warning" role="alert">{passwordError}</p>}
+        {passwordSaved && <p role="status">Senha alterada.</p>}
         <div className="cfg-row-action">
-          <button className="cfg-btn-primary">
-            <Icons.Lock /> Alterar senha
+          <button className="cfg-btn-primary" onClick={() => void savePassword()} disabled={savingPassword || !currentPassword || !newPassword || !confirmPassword}>
+            <Icons.Lock /> {savingPassword ? "Salvando..." : "Alterar senha"}
           </button>
         </div>
       </div>
@@ -417,6 +464,17 @@ function SystemSettings() {
   const isAdmin = user?.role === "admin";
   const [model, setModel] = useState("qwen2.5:7b");
   const [parallelReqs, setParallel] = useState(3);
+  const [savingModel, setSavingModel] = useState(false);
+  async function selectModel(value: string) {
+    if (savingModel || value === model) return;
+    const previous = model;
+    setModel(value); setSavingModel(true); setUserError(null);
+    try { await api.changeModel(value); }
+    catch (error) {
+      setModel(previous);
+      setUserError(error instanceof Error ? error.message : "Erro ao alterar modelo.");
+    } finally { setSavingModel(false); }
+  }
   const [userError, setUserError] = useState<string | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
   const [dataUsers, setDataUsers] = useState<AppUser[]>();
@@ -469,7 +527,8 @@ function SystemSettings() {
                 <div
                   key={m.value}
                   className={`cfg-model-option ${model === m.value ? "active" : ""}`}
-                  onClick={() => setModel(m.value)}
+                  aria-disabled={savingModel}
+                  onClick={() => void selectModel(m.value)}
                 >
                   <div className="cfg-model-radio">
                     {model === m.value && (
@@ -484,16 +543,8 @@ function SystemSettings() {
               ))}
             </div>
           </div>
-          <button
-            onClick={() => {
-              console.log("Model changed:", model);
-              api.changeModel(model);
-            }}
-            style={{ width: 115 }}
-            className="cfg-btn-primary"
-          >
-            Aplicar modelo
-          </button>
+
+          {userError && <p className="cfg-warning" role="alert">{userError}</p>}
           {/* ── Performance ── */}
           <SectionHeader
             title="Performance"
@@ -635,7 +686,17 @@ function SystemSettings() {
 }
 
 function MemorySettings() {
-  const [maxHistory, setMaxHistory] = useState(15);
+  const [maxHistory, setMaxHistory] = useState(6);
+  const [configReady, setConfigReady] = useState(false);
+  const [savingHistory, setSavingHistory] = useState(false);
+  const [configError, setConfigError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api.getConfig().then((config) => {
+      if (active) { setMaxHistory(config.maxHistoryMessages); setConfigReady(true); }
+    }).catch(() => { if (active) setConfigError("Erro ao carregar as configurações. Reabra esta aba para tentar novamente."); });
+    return () => { active = false; };
+  }, []);
   const [memories, setMemories] = useState<
     { memory_key: string; memory_value: string; category: string }[]
   >([]);
@@ -663,14 +724,18 @@ function MemorySettings() {
 
 
   async function saveMaxHistory(value: number) {
-    setMaxHistory(value);
+    if (!configReady || savingHistory) return;
+    const previous = maxHistory;
+    setMaxHistory(value); setSavingHistory(true); setConfigError("");
     try {
-      await api.updateConfig({ maxHistoryMessages: value });
+      const config = await api.updateConfig({ maxHistoryMessages: value });
+      setMaxHistory(config.maxHistoryMessages);
       setSavedBadge(true);
       setTimeout(() => setSavedBadge(false), 2000);
     } catch (err) {
-      console.error("Erro ao salvar configuração:", err);
-    }
+      setMaxHistory(previous);
+      setConfigError(err instanceof Error ? err.message : "Erro ao salvar configuração.");
+    } finally { setSavingHistory(false); }
   }
 
   async function removeMemory(id: string) {
@@ -692,21 +757,21 @@ function MemorySettings() {
       <div className="cfg-card">
         <SettingRow
           label="Mensagens de contexto"
-          hint="Quanto maior, mais o Ditoo lembra da conversa atual — mas aumenta o custo de cada resposta."
+          hint="Limite máximo de mensagens recentes. O tamanho dos textos também limita o contexto enviado ao modelo."
         >
           <div className="cfg-number-control">
             <button
               className="cfg-number-btn"
-              onClick={() => saveMaxHistory(Math.max(5, maxHistory - 5))}
-              disabled={maxHistory <= 5}
+              onClick={() => saveMaxHistory(Math.max(0, maxHistory - 1))}
+              disabled={!configReady || savingHistory || maxHistory <= 0}
             >
               −
             </button>
             <span className="cfg-number-value">{maxHistory}</span>
             <button
               className="cfg-number-btn"
-              onClick={() => saveMaxHistory(Math.min(100, maxHistory + 5))}
-              disabled={maxHistory >= 100}
+              onClick={() => saveMaxHistory(Math.min(100, maxHistory + 1))}
+              disabled={!configReady || savingHistory || maxHistory >= 100}
             >
               +
             </button>
@@ -719,6 +784,7 @@ function MemorySettings() {
         )}
       </div>
 
+      {configError && <p className="cfg-warning" role="alert">{configError}</p>}
       {/* ── Memórias permanentes ── */}
       <SectionHeader
         title="O que o Ditoo lembra de você"
@@ -1151,8 +1217,6 @@ export default function Config() {
   const { user } = useCurrentUser();
   const isAdmin = user?.role === "admin";
   const [tab, setTab] = useState<Tab>("user");
-  const [showApplyButton, setShowApplyButton] = useState(false);
-  useEffect(() => {setShowApplyButton(true)}, []);
 
   return (
     <div className="cfg-shell">
@@ -1214,20 +1278,7 @@ export default function Config() {
         {tab === "memory" && <MemorySettings />}
         {tab === "folders" && <FoldersSettings />}
       </div>
-       {showApplyButton && (
-        <footer className="cfg-footer">
-        <button
-          type="button"
-          onClick={() => {
-            setShowApplyButton(false);
-            console.log("Alterações aplicadas!");
-          }}
-          className="cfg-btn-primary"
-        >
-          Aplicar alterações
-        </button>
-        </footer>
-      )}
+
       </div>
     </div>
   );
